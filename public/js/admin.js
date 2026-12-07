@@ -76,6 +76,7 @@ async function init() {
   document.getElementById('filterStatus').onchange = loadJobs;
   document.getElementById('filterAssignee').onchange = loadJobs;
   document.getElementById('filterIndustry').onchange = loadJobs;
+  document.getElementById('sortJobs').onchange = loadJobs;
 
   document.getElementById('parseBtn').onclick = handleParse;
   document.getElementById('parseTextBtn').onclick = handleParseText;
@@ -649,6 +650,22 @@ function readJobEditFields(prefix) {
 
 // ---------- JOB LIST ----------
 
+// Orders the job list: closed jobs always sink to the bottom, and within each
+// group the jobs are ordered by the chosen sort — by position (job title,
+// A→Z or Z→A) or the server's default newest-first order. Array.sort is
+// stable, so jobs with the same title (or "newest") keep their server order.
+function sortJobs(jobs, mode) {
+  const byTitle = (a, b) => (a.jobTitle || '').localeCompare(b.jobTitle || '', undefined, { sensitivity: 'base', numeric: true });
+  return [...jobs].sort((a, b) => {
+    const closedA = a.status === 'closed' ? 1 : 0;
+    const closedB = b.status === 'closed' ? 1 : 0;
+    if (closedA !== closedB) return closedA - closedB;
+    if (mode === 'position-asc') return byTitle(a, b);
+    if (mode === 'position-desc') return byTitle(b, a);
+    return 0;
+  });
+}
+
 async function loadJobs() {
   const params = new URLSearchParams();
   const status = document.getElementById('filterStatus').value;
@@ -658,7 +675,8 @@ async function loadJobs() {
   if (assignedTo) params.set('assignedTo', assignedTo);
   if (industry) params.set('industry', industry);
 
-  const { jobs } = await api(`/api/jobs?${params.toString()}`);
+  const { jobs: fetched } = await api(`/api/jobs?${params.toString()}`);
+  const jobs = sortJobs(fetched, document.getElementById('sortJobs').value);
   const wrap = document.getElementById('jobListWrap');
 
   if (!jobs.length) {
